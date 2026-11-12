@@ -539,6 +539,7 @@ const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 function tween(ms, fn) { return new Promise((res) => { if (reduced) ms = Math.min(ms, 60); tweens.push({ t0: performance.now(), ms, fn, res }); }); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 40) : ms));
 function flyCamera(pos, tgt, ms = 1100) {
+  if (typeof hideTip === 'function') hideTip();
   const p0 = camera.position.clone(), t0 = controls.target.clone();
   return tween(ms, (k) => { const e = ease(k); camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, tgt, e); });
 }
@@ -621,6 +622,7 @@ function eyeCaption() {
 }
 function lock(on) {
   state.busy = on;
+  if (on && typeof hideTip === 'function') hideTip();
   document.querySelectorAll('[data-lock]').forEach((el) => { el.disabled = on; });
 }
 async function run(fn) { if (state.busy) return; lock(true); try { await fn(); } finally { lock(false); } }
@@ -788,22 +790,44 @@ function hit(ev) {
   return hits.length ? hits[0].object.userData.part : null;
 }
 function isVisible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
-function showTip(part, x, y) {
-  if (!part) { ui.tip.hidden = true; canvas.style.cursor = ''; return; }
-  ui.tip.innerHTML = `<b>${part.name}</b><span>${part.what}</span>`;
-  ui.tip.hidden = false;
-  const tw = ui.tip.offsetWidth, th = ui.tip.offsetHeight;
-  ui.tip.style.left = Math.min(window.innerWidth - tw - 12, x + 16) + 'px';
-  ui.tip.style.top = Math.min(window.innerHeight - th - 12, y + 16) + 'px';
-  canvas.style.cursor = part.action ? 'pointer' : 'help';
+// Tooltip: content is rebuilt only when the hovered part changes; hit-testing runs at most once per frame.
+let tipPart = null, tipW = 0, tipH = 0, tipIdle = null, hoverEv = null, hoverRAF = 0;
+function hideTip() {
+  clearTimeout(tipIdle);
+  if (!ui.tip.hidden) ui.tip.hidden = true;
+  tipPart = null; canvas.style.cursor = '';
 }
-canvas.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse' && !ev.buttons) showTip(hit(ev), ev.clientX, ev.clientY); });
-canvas.addEventListener('pointerleave', () => showTip(null));
-canvas.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; });
+function showTip(part, x, y) {
+  if (!part) { hideTip(); return; }
+  if (part !== tipPart) {
+    ui.tip.innerHTML = `<b>${part.name}</b><span>${part.what}</span>`;
+    ui.tip.hidden = false;
+    tipW = ui.tip.offsetWidth; tipH = ui.tip.offsetHeight; // measured once per part
+    tipPart = part;
+    canvas.style.cursor = part.action ? 'pointer' : 'help';
+  }
+  ui.tip.style.left = Math.min(window.innerWidth - tipW - 12, x + 16) + 'px';
+  ui.tip.style.top = Math.min(window.innerHeight - tipH - 12, y + 16) + 'px';
+  clearTimeout(tipIdle); tipIdle = setTimeout(hideTip, 4000);
+}
+canvas.addEventListener('pointermove', (ev) => {
+  if (ev.pointerType !== 'mouse') return;
+  if (ev.buttons || state.busy) { hideTip(); return; } // dragging the view or a scan running
+  hoverEv = ev;
+  if (!hoverRAF) hoverRAF = requestAnimationFrame(() => {
+    hoverRAF = 0;
+    if (hoverEv && !state.busy) showTip(hit(hoverEv), hoverEv.clientX, hoverEv.clientY);
+  });
+});
+canvas.addEventListener('pointerleave', hideTip);
+canvas.addEventListener('wheel', hideTip, { passive: true });
+document.addEventListener('pointermove', (ev) => { if (ev.target !== canvas && tipPart) hideTip(); }); // pointer over the panel or result bar
+window.addEventListener('blur', hideTip);
+canvas.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; hideTip(); });
 canvas.addEventListener('pointerup', (ev) => {
   if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 6) return;
   const part = hit(ev);
-  if (ev.pointerType !== 'mouse') { showTip(part, ev.clientX, ev.clientY); clearTimeout(tipTimer); tipTimer = setTimeout(() => showTip(null), 3500); }
+  if (ev.pointerType !== 'mouse' && !state.busy) { showTip(part, ev.clientX, ev.clientY); clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 3500); }
   if (!part || !part.action) return;
   if (part.action === 'scan') run(scan);
   if (part.action === 'pla') $('b-pla').click();
@@ -864,4 +888,4 @@ if (window.devicePixelRatio > 1.6) document.querySelectorAll('#quality button').
 lcd('PROTO B NIR LED', 'LOAD A PIECE');
 drawLaptop(); drawSpectrum(); eyeCaption();
 requestAnimationFrame(loop);
-window.__bench = { state, led: (i, on) => { ghostTarget = 1; ledOn(state.mode, i, on); }, scan: () => run(scan), race: () => run(race), quick: () => run(() => quickRun('piece')), random: () => run(() => quickRun('random')), explode: (on) => run(() => toggleExplode(on)), load: (t) => run(() => loadPiece(pick(D.samples.filter((s) => s.type === t)), false, t === 'PLA' ? cupPLA : cupPET)), preset: (p) => { const [a, b] = PRESETS[p](); return flyCamera(a, b); } };
+window.__bench = { state, tipVisible: () => !ui.tip.hidden, hitMs: (n = 200) => { const ev = { clientX: innerWidth * 0.35, clientY: innerHeight * 0.5 }; const t = performance.now(); for (let i = 0; i < n; i++) hit(ev); return (performance.now() - t) / n; }, led: (i, on) => { ghostTarget = 1; ledOn(state.mode, i, on); }, scan: () => run(scan), race: () => run(race), quick: () => run(() => quickRun('piece')), random: () => run(() => quickRun('random')), explode: (on) => run(() => toggleExplode(on)), load: (t) => run(() => loadPiece(pick(D.samples.filter((s) => s.type === t)), false, t === 'PLA' ? cupPLA : cupPET)), preset: (p) => { const [a, b] = PRESETS[p](); return flyCamera(a, b); } };
