@@ -1,0 +1,149 @@
+<title>Virtual Lab Bench 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: full-screen 3D bench; title top-left, control panel right, result bar bottom. Committed dark look (a lab scene at night). */
+:root {
+  --bg: #1b2023; --panel: rgba(16, 21, 24, 0.86); --line: rgba(255,255,255,0.10); --ink: #e8eef0; --ink-2: #a9b6bb; --ink-3: #74838a;
+  --nir: #d25ae6; --pla: #eb6834; --pet: #4d94e8; --good: #2fb36a; --bad: #e05a4f; --warn: #d9a032;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif; --font-body: "Inter", "Segoe UI", system-ui, sans-serif; --font-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; overflow: hidden; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.title { position: fixed; z-index: 2; padding: 10px 14px 12px; border-radius: 12px; background: linear-gradient(180deg, rgba(12,16,19,.78), rgba(12,16,19,.55)); backdrop-filter: blur(6px); top: calc(14px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); pointer-events: none; max-width: min(440px, calc(100% - 360px)); }
+.title .eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.title h1 { font-family: var(--font-display); font-size: clamp(20px, 2.1vw, 28px); margin: 2px 0 4px; line-height: 1.05; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+.title p { margin: 0; color: #c3ccd0; font-size: 12.5px; line-height: 1.45; }
+.title.compact p, .title.compact .eyebrow { display: none; }
+.title.compact h1 { margin: 0; font-size: 18px; }
+.title.compact { padding: 7px 12px; }
+.title .how { margin-top: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+#panel { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); width: 300px; max-height: calc(100% - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 14px; backdrop-filter: blur(8px); display: grid; gap: 12px; }
+#panel.collapsed > :not(.panel-head) { display: none; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.panel-head b { font-family: var(--font-display); font-size: 15px; }
+.sec { display: grid; gap: 6px; }
+.lab { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+button, select { font: inherit; color: inherit; }
+select { width: 100%; padding: 8px 9px; border-radius: 8px; border: 1px solid var(--line); background: #0f1417; }
+.btn { flex: 1 1 auto; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #1a2227; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: rgba(255,255,255,.3); }
+.btn:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--nir); border-color: var(--nir); color: #1a0a1e; font-family: var(--font-display); font-weight: 700; font-size: 15px; padding: 10px; }
+.btn.small { flex: 0 0 auto; padding: 5px 10px; font-size: 12.5px; }
+.btn[aria-pressed="true"] { background: #eef2f3; color: #121619; border-color: #eef2f3; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 7px 6px; cursor: pointer; color: var(--ink-2); font-size: 13px; }
+.seg button[aria-pressed="true"] { background: #eef2f3; color: #121619; font-weight: 600; }
+.seg button:disabled { cursor: not-allowed; opacity: .5; }
+:focus-visible { outline: 2px solid var(--nir); outline-offset: 2px; }
+.bar { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: calc(max(12px, env(safe-area-inset-right, 0px)) + 316px); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 8px; max-width: 900px; }
+body.panel-hidden .bar { right: max(16px, env(safe-area-inset-right, 0px)); }
+#result, #caption { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(8px); }
+#result { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-height: 46px; }
+#caption { font-size: 13px; color: var(--ink-2); }
+#caption b { color: var(--ink); }
+.muted { color: var(--ink-2); }
+.v { font-family: var(--font-display); font-weight: 700; font-size: 16px; padding: 2px 10px; border-radius: 999px; border: 1.5px solid currentColor; }
+.v.PLA { color: var(--pla); } .v.PET { color: var(--pet); } .v.UNSURE { color: var(--warn); }
+.ok { font-family: var(--font-mono); font-size: 12px; padding: 3px 8px; border-radius: 5px; color: #0c1012; font-weight: 500; }
+.ok.y { background: var(--good); } .ok.n { background: var(--bad); color: #fff; } .ok.u { background: var(--warn); }
+.qn { font-family: var(--font-display); font-size: 18px; }
+.qn.PLA { color: var(--pla); } .qn.PET { color: var(--pet); }
+.sep { width: 1px; height: 22px; background: var(--line); }
+#tip { position: fixed; z-index: 20; max-width: 300px; background: rgba(8,11,13,.94); border: 1px solid rgba(210,90,230,.45); border-radius: 10px; padding: 9px 11px; pointer-events: none; display: grid; gap: 3px; font-size: 13px; line-height: 1.4; }
+#tip b { font-family: var(--font-display); font-size: 14px; }
+#tip span { color: var(--ink-2); }
+.xlabel { position: fixed; z-index: 5; pointer-events: none; transform: translate(var(--off), -50%); background: rgba(8,11,13,.9); border: 1px solid rgba(210,90,230,.55); border-left: 3px solid var(--nir); padding: 4px 9px; border-radius: 6px; font-size: 12.5px; white-space: nowrap; }
+.hint { position: fixed; background: rgba(12,16,19,.7); padding: 6px 9px; border-radius: 8px; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); max-width: 240px; line-height: 1.6; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+#fps { opacity: .7; }
+.note { font-size: 12px; color: var(--ink-3); line-height: 1.45; margin: 0; }
+@media (max-width: 760px) {
+  #panel { width: auto; left: max(12px, env(safe-area-inset-left, 0px)); top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); max-height: 46%; }
+  .bar { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); top: calc(120px + env(safe-area-inset-top, 0px)); bottom: auto; }
+  .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<canvas id="scene" aria-label="3D lab bench with the NIR LED scanner. Use the control panel to load a piece and scan."></canvas>
+<div class="title">
+  <div class="eyebrow">PLA vs PET · low-cost NIR sensing</div>
+  <h1>Virtual Lab Bench</h1>
+  <p>Prototype B on the bench. Real lab spectra, real LED physics, and models that never saw the piece they judge.</p>
+  <p class="how">Drag to rotate · scroll or pinch to zoom · right-drag to pan · point at or tap any part</p>
+</div>
+
+<aside id="panel" aria-label="Bench controls">
+  <div class="panel-head"><b>Controls</b><button class="btn small" id="panel-toggle" type="button" aria-expanded="true">Hide</button></div>
+  <div class="sec">
+    <span class="lab">1 · Load a plastic piece</span>
+    <div class="row">
+      <button class="btn" id="b-pla" type="button" data-lock><span class="dot" style="background:var(--pla)"></span>PLA</button>
+      <button class="btn" id="b-pet" type="button" data-lock><span class="dot" style="background:var(--pet)"></span>PET</button>
+      <button class="btn" id="b-mys" type="button" data-lock>Mystery</button>
+    </div>
+    <select id="piece" aria-label="Choose a specific piece" data-lock></select>
+  </div>
+  <div class="sec">
+    <span class="lab">2 · Scan</span>
+    <button class="btn primary" id="b-scan" type="button" data-lock>Scan</button>
+    <div class="row">
+      <button class="btn" id="b-race" type="button" data-lock title="Scan the same piece with both LED sets">Race both LED sets</button>
+      <button class="btn" id="b-quick" type="button" data-lock title="Scan the piece in the chamber 20 times with both LED sets">Scan this piece 20×</button>
+      <button class="btn" id="b-random" type="button" data-lock title="Score 20 random pieces with both LED sets">Test 20 random pieces</button>
+    </div>
+  </div>
+  <div class="sec">
+    <span class="lab">LED set</span>
+    <div class="seg" id="mode"><button type="button" data-k="b6" aria-pressed="false" data-lock>6 standard LEDs</button><button type="button" data-k="b2" aria-pressed="true" data-lock>2 designed bands</button></div>
+    <span class="lab">Bench conditions</span>
+    <div class="seg" id="noise"><button type="button" data-k="low" aria-pressed="false" data-lock>Lab</button><button type="button" data-k="medium" aria-pressed="true" data-lock>Classroom</button><button type="button" data-k="high" aria-pressed="false" data-lock>Field</button></div>
+  </div>
+  <div class="sec">
+    <span class="lab">View</span>
+    <div class="seg" id="view"><button type="button" data-k="eye" aria-pressed="false">Eye view</button><button type="button" data-k="camera" aria-pressed="true">Camera view</button></div>
+    <div class="row">
+      <button class="btn" id="t-xray" type="button" aria-pressed="false">X-ray</button>
+      <button class="btn" id="t-explode" type="button" aria-pressed="false" data-lock>Exploded</button>
+      <button class="btn" id="t-spec" type="button" aria-pressed="true">Spectrum</button>
+    </div>
+  </div>
+  <div class="sec">
+    <span class="lab">Camera</span>
+    <div class="row">
+      <button class="btn small" type="button" data-preset="bench">Bench</button>
+      <button class="btn small" type="button" data-preset="chamber">Chamber</button>
+      <button class="btn small" type="button" data-preset="electronics">Electronics</button>
+      <button class="btn small" type="button" data-preset="lcd">LCD</button>
+      <button class="btn small" type="button" data-preset="laptop">Laptop</button>
+    </div>
+  </div>
+  <div class="sec">
+    <span class="lab">Graphics quality · <span id="fps">– fps</span></span>
+    <div class="seg" id="quality"><button type="button" data-k="low" aria-pressed="false">Low</button><button type="button" data-k="medium" aria-pressed="false">Medium</button><button type="button" data-k="high" aria-pressed="true">High</button></div>
+  </div>
+  <p class="note">Not a built device. Spectra from the open Plastic Scanner dataset; noise levels are assumptions. Each scan averages 5 flashes per band, like the firmware. Models are the notebook's SVMs, each trained without the piece it judges. Notebook macro-F1: designed bands 0.91, standard LEDs about 0.6.</p>
+</aside>
+
+<div class="bar">
+  <div id="result" aria-live="polite"><span class="muted">Click a cup or the mystery bag on the bench, or use the panel, to load a piece.</span></div>
+  <div id="caption" aria-live="polite"></div>
+</div>
+<div id="xlabels"></div>
+<div id="tip" hidden></div>
+
+<script>
+/*BENCH_DATA*/
+</script>
+<script>
+/*BUNDLE*/
+</script>

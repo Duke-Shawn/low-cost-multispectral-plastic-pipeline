@@ -1,0 +1,15 @@
+experiment,setup,model,accuracy,macro_f1,note
+"Full spectrum, 223 wavelengths",Lab spectrometer,PLS-DA,0.976,0.95,
+"Full spectrum, 223 wavelengths",Lab spectrometer,SVM (RBF),0.984,0.97,
+"6 Plastic Scanner LEDs (1200-1720 nm), medium noise",Standard LEDs (simulated),SVM (RBF),0.695,0.561,
+"6 Plastic Scanner LEDs (1200-1720 nm), medium noise",Standard LEDs (simulated),Random forest,0.79,0.589,
+"6 Plastic Scanner LEDs (1200-1720 nm), medium noise",Standard LEDs (simulated),MLP,0.798,0.584,
+"6 LEDs, real DB2.1 hardware",Standard LEDs (real scanner),SVM (RBF),0.847,0.758,
+"Train on simulation, test on real hardware",Standard LEDs (sim -> real),SVM (RBF),0.815,0.688,no calibration
+"1 designed band(s), nested selection, medium noise",Designed bands (simulated),SVM (RBF),0.744,0.674,
+"2 designed band(s), nested selection, medium noise",Designed bands (simulated),SVM (RBF),0.95,0.911,
+"3 designed band(s), nested selection, medium noise",Designed bands (simulated),SVM (RBF),0.952,0.911,
+"4 designed band(s), nested selection, medium noise",Designed bands (simulated),SVM (RBF),0.945,0.899,
+"940 nm only (AS7265x top channel), real DB2.1 hardware",AS7265x proxy (real scanner),SVM (RBF),0.508,0.408,
+"940 + 1050 nm, real DB2.1 hardware",AS7265x proxy (real scanner),SVM (RBF),0.685,0.615,
+"8 LEDs, PLA vs PETG prints, real handheld",Standard LEDs (real handheld),SVM (RBF),0.717,0.67,PETG not PET

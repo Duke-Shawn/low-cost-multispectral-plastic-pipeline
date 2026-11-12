@@ -6,3 +6,5 @@ venv/
 .vscode/
 .DS_Store
 data/plastic_scanner/
+# old duplicate copies of the benches (safe to delete)
+*-1.html

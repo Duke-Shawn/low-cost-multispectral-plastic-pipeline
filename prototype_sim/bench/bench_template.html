@@ -1,0 +1,606 @@
+<title>Virtual Lab Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=VT323&display=swap">
+<style>
+/* Layout: a workbench seen from above. Controls strip on top, two device stations side by side, each with
+   chamber + controller board, readings, and a serial monitor. */
+:root {
+  --bench: #e4e8ea;          /* anti-static mat, cool grey */
+  --bench-line: #cfd5d8;
+  --surface: #f6f8f8;
+  --ink: #12181b;
+  --ink-2: #4d5a60;
+  --ink-3: #7b878c;
+  --pcb: #0f4a47;            /* solder mask */
+  --pcb-hi: #1c625e;
+  --silk: #e9f2ef;           /* silkscreen */
+  --chamber: #16191b;
+  --lcd: #b9cf3c;            /* 1602 LCD, yellow-green backlight */
+  --lcd-cell: #a9bf31;
+  --lcd-ink: #1d2a06;
+  --nir: #c13ad6;            /* NIR as a phone camera renders it */
+  --white-lamp: #fff6d8;
+  --pet: #2a78d6;
+  --pla: #eb6834;
+  --good: #1f8a4c;
+  --bad: #c73a32;
+  --warn: #b7791f;
+  --console: #0d1113;
+  --console-ink: #b8e3c6;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --font-lcd: "VT323", "IBM Plex Mono", ui-monospace, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bench: #14181a; --bench-line: #252c2f; --surface: #1b2124; --ink: #e8eef0; --ink-2: #a9b6bb; --ink-3: #7c898e;
+  --pcb: #0e3f3c; --pcb-hi: #175954; --silk: #d8e6e2; --chamber: #08090a; --console: #070a0b; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bench: #14181a; --bench-line: #252c2f; --surface: #1b2124; --ink: #e8eef0; --ink-2: #a9b6bb; --ink-3: #7c898e;
+  --pcb: #0e3f3c; --pcb-hi: #175954; --silk: #d8e6e2; --chamber: #08090a; --console: #070a0b; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bench);
+  background-image: radial-gradient(var(--bench-line) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+}
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: grid; gap: 6px; margin-bottom: 20px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+h1 { font-family: var(--font-display); font-size: clamp(30px, 4.4vw, 46px); line-height: 1.05; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+.lede { max-width: 70ch; color: var(--ink-2); margin: 4px 0 0; }
+
+/* controls strip */
+.controls { display: grid; grid-template-columns: 1.3fr 1fr auto; gap: 14px; align-items: end;
+  background: var(--surface); border: 1px solid var(--bench-line); border-radius: var(--radius); padding: 16px; margin-bottom: 18px; }
+.ctl { display: grid; gap: 6px; min-width: 0; }
+.ctl-label { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+select, button { font: inherit; color: inherit; }
+select { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--bench-line); background: var(--bench); min-width: 0; flex: 1 1 180px; }
+.btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--bench-line); background: var(--bench); cursor: pointer; font-weight: 500; }
+.btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); font-family: var(--font-display); font-weight: 600; letter-spacing: .01em; padding: 11px 18px; }
+.seg { display: inline-flex; border: 1px solid var(--bench-line); border-radius: 8px; overflow: hidden; background: var(--bench); flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; padding: 8px 12px; cursor: pointer; font-size: 14px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+:focus-visible { outline: 2px solid var(--nir); outline-offset: 2px; }
+
+/* stations */
+.stations { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.station { background: var(--surface); border: 1px solid var(--bench-line); border-radius: 14px; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; align-content: start; }
+.st-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.st-tag { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); letter-spacing: .06em; text-transform: uppercase; }
+.st-title { font-family: var(--font-display); font-size: 22px; font-weight: 600; margin: 2px 0 0; line-height: 1.15; }
+.st-spec { color: var(--ink-2); font-size: 13.5px; }
+.tally { font-family: var(--font-mono); font-size: 12.5px; text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tally b { color: var(--ink); font-weight: 500; font-size: 18px; display: block; font-family: var(--font-display); }
+
+.device { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 14px; align-items: stretch; }
+
+/* chamber: top-down view of the dark box */
+.chamber { position: relative; aspect-ratio: 1; max-width: 100%; border-radius: 16px; background: #2a2f32;
+  box-shadow: inset 0 0 0 6px #3a4044, inset 0 0 0 7px #1d2123; overflow: hidden; }
+.well { position: absolute; inset: 11%; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #22272a, var(--chamber) 70%);
+  box-shadow: inset 0 6px 18px rgba(0,0,0,.7); }
+.part { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.led { width: 9.5%; aspect-ratio: 1; border-radius: 50%; background: #3b3340; border: 2px solid #5a5260; transition: background .15s, box-shadow .15s; }
+.led.on { background: var(--nir); border-color: #f2b8fb; box-shadow: 0 0 14px 6px color-mix(in srgb, var(--nir) 70%, transparent), 0 0 46px 16px color-mix(in srgb, var(--nir) 35%, transparent); }
+.led-label { position: absolute; font-family: var(--font-mono); font-size: 10.5px; color: #c8cfd2; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; }
+.pd { width: 11%; aspect-ratio: 1; border-radius: 3px; background: #6b5a2c; border: 2px solid #9c8a52; }
+.pd::after { content: ""; width: 46%; aspect-ratio: 1; border-radius: 50%; background: #2a2a2a; }
+.sensorboard { width: 34%; aspect-ratio: 1.15; border-radius: 6px; background: #7a1f3d; border: 2px solid #9a3a5a;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6%; padding: 9%; align-items: center; }
+.chip { aspect-ratio: 1; background: #1e1e1e; border-radius: 2px; border: 1px solid #444; }
+.bulb { width: 7%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #777; background: #4a4a4a; transition: background .15s, box-shadow .15s; }
+.bulb.on.w { background: var(--white-lamp); box-shadow: 0 0 18px 8px rgba(255,246,216,.65), 0 0 60px 20px rgba(255,246,216,.3); }
+.bulb.on.ir { background: var(--nir); box-shadow: 0 0 16px 6px color-mix(in srgb, var(--nir) 65%, transparent); }
+.bulb.on.uv { background: #8a6cff; box-shadow: 0 0 16px 6px rgba(138,108,255,.6); }
+.sample { position: absolute; left: 50%; top: 50%; width: 30%; aspect-ratio: 1.25; transform: translate(-50%, -50%) rotate(-8deg) scale(.6);
+  border-radius: 7px 14px 9px 16px; opacity: 0; transition: opacity .35s, transform .45s cubic-bezier(.2,.8,.2,1);
+  background: linear-gradient(135deg, rgba(230,240,245,.55), rgba(200,215,225,.25) 45%, rgba(255,255,255,.5));
+  border: 1px solid rgba(255,255,255,.55); box-shadow: 0 6px 14px rgba(0,0,0,.45); display: grid; place-items: center; }
+.sample.in { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+.sample span { font-family: var(--font-mono); font-size: 11px; color: #0f1a20; background: rgba(255,255,255,.75); padding: 1px 5px; border-radius: 3px; }
+.lid { position: absolute; inset: 0; background: linear-gradient(160deg, #3d4549, #262b2e); transform: translateX(-102%);
+  transition: transform .4s cubic-bezier(.6,0,.3,1); display: grid; place-items: center; box-shadow: 6px 0 14px rgba(0,0,0,.35); }
+.lid.closed { transform: translateX(0); }
+.lid span { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; color: #9aa6ab; text-transform: uppercase; border: 1px solid #56606a; padding: 4px 8px; border-radius: 4px; }
+.lid.see-through { opacity: .12; }
+.chamber-cap { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); margin-top: 6px; }
+
+/* controller board */
+.board { position: relative; background: var(--pcb); border-radius: 12px; padding: 16px 14px 14px; display: grid; gap: 12px; align-content: start;
+  box-shadow: inset 0 0 0 1px var(--pcb-hi); color: var(--silk); min-width: 0; }
+.board::before { content: ""; position: absolute; top: 8px; left: 14px; right: 14px; height: 6px;
+  background: repeating-linear-gradient(90deg, #d7c27a 0 4px, transparent 4px 9px); opacity: .7; border-radius: 1px; }
+.silk { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.lcd { background: #141a06; border-radius: 6px; padding: 7px; box-shadow: inset 0 0 0 2px #2b3510; }
+.lcd-glass { background: var(--lcd); border-radius: 3px; padding: 6px 7px; display: grid; gap: 3px; box-shadow: inset 0 0 16px rgba(60,80,0,.35); }
+.lcd-row { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; }
+.lcd-row span { background: var(--lcd-cell); color: var(--lcd-ink); font-family: var(--font-lcd); font-size: clamp(15px, 1.75vw, 22px); line-height: 1.05;
+  text-align: center; border-radius: 1px; min-width: 0; }
+.board-ctl { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tact { display: grid; justify-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--silk); }
+.tact .cap { width: 46px; height: 46px; border-radius: 8px; background: #2c3133; display: grid; place-items: center; box-shadow: 0 3px 0 #111, inset 0 0 0 3px #3e4549; transition: transform .08s, box-shadow .08s; }
+.tact .cap::after { content: ""; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #5d6468, #26292b); }
+.tact:active .cap, .tact.pressed .cap { transform: translateY(3px); box-shadow: 0 0 0 #111, inset 0 0 0 3px #3e4549; }
+.tact:disabled { cursor: not-allowed; opacity: .65; }
+.tact small { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em; }
+.pwr { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; }
+.pwr i { width: 8px; height: 8px; border-radius: 50%; background: #3ddc6a; box-shadow: 0 0 8px #3ddc6a; }
+.pwr i.busy { background: #ffb43d; box-shadow: 0 0 8px #ffb43d; animation: blink .5s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+
+/* verdict + readings */
+.result { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; min-height: 32px; }
+.chip-v { font-family: var(--font-display); font-weight: 600; padding: 4px 10px; border-radius: 999px; font-size: 14px; border: 1.5px solid currentColor; }
+.chip-v.PLA { color: var(--pla); } .chip-v.PET { color: var(--pet); } .chip-v.UNSURE { color: var(--warn); }
+.chip-ok { font-family: var(--font-mono); font-size: 12.5px; padding: 3px 8px; border-radius: 5px; color: #fff; }
+.chip-ok.y { background: var(--good); } .chip-ok.n { background: var(--bad); } .chip-ok.u { background: var(--warn); }
+.muted { color: var(--ink-2); font-size: 13.5px; }
+.sec-label { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bars { display: grid; gap: 4px; align-items: end; height: 120px; padding: 16px 2px 0; border-bottom: 1px solid var(--bench-line); }
+.bar { position: relative; height: 100%; display: grid; align-items: end; min-width: 0; }
+.bar i { position: relative; display: block; height: 0; background: color-mix(in srgb, var(--nir) 78%, var(--ink)); border-radius: 3px 3px 0 0; transition: height .3s ease-out; }
+.bar.none i b { display: none; }
+.bar.none i { height: 100% !important; background: repeating-linear-gradient(135deg, var(--bench-line) 0 4px, transparent 4px 8px); border-radius: 3px 3px 0 0; }
+.bar i b { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); font-family: var(--font-mono); font-size: 10px; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.bar-axis { display: grid; gap: 4px; padding: 3px 2px 0; }
+.bar-axis span { font-family: var(--font-mono); font-size: 10px; color: var(--ink-3); text-align: center; overflow: hidden; }
+.serial { background: var(--console); color: var(--console-ink); font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; border-radius: 8px; padding: 10px 12px;
+  height: 150px; overflow: auto; margin: 0; white-space: pre; }
+.serial .c { color: #6f8c7a; } .serial .v { color: #f3d38a; }
+.serial-head { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); margin-bottom: 4px; gap: 8px; flex-wrap: wrap; }
+.spec { width: 100%; height: auto; display: block; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.note { font-size: 13px; color: var(--ink-2); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--bench-line)); border-radius: 8px; padding: 9px 11px; }
+footer { margin-top: 22px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 16px; }
+footer section { background: var(--surface); border: 1px solid var(--bench-line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+footer h3 { font-family: var(--font-display); font-size: 15px; margin: 0 0 6px; }
+footer p, footer li { font-size: 13.5px; color: var(--ink-2); margin: 0; }
+footer ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+@media (max-width: 980px) { .stations { grid-template-columns: minmax(0, 1fr); } .controls { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .controls .go { grid-column: 1 / -1; } footer { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .controls { grid-template-columns: minmax(0,1fr); } .device { grid-template-columns: minmax(0,1fr); } .chamber { max-width: 340px; width: 100%; margin: 0 auto; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">PLA vs PET · low-cost multispectral sensing · software prototype</div>
+    <h1>Virtual Lab Bench</h1>
+    <p class="lede">Both prototypes on one bench. Put a real plastic piece in the chamber and press Scan. Readings come from real lab spectra of 8 PLA and 35 PET pieces, passed through each device's light sources, detector and noise. Every verdict comes from a model that never saw that piece.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Bench controls">
+    <div class="ctl">
+      <label class="ctl-label" for="piece">1 · Plastic piece</label>
+      <div class="row">
+        <select id="piece"></select>
+        <button class="btn" id="mystery" type="button">Mystery piece</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <span class="ctl-label" id="noise-label">2 · Bench conditions</span>
+      <div class="seg" role="group" aria-labelledby="noise-label" id="noise">
+        <button type="button" data-k="low" aria-pressed="false">Lab</button>
+        <button type="button" data-k="medium" aria-pressed="true">Classroom</button>
+        <button type="button" data-k="high" aria-pressed="false">Field</button>
+      </div>
+    </div>
+    <div class="ctl go">
+      <span class="ctl-label">3 · Scan</span>
+      <div class="row">
+        <button class="btn primary" id="scan-both" type="button">Scan on both</button>
+        <button class="btn" id="quick" type="button" title="Scan 20 random pieces on both devices, no animation">Run 20 quick scans</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stations">
+    <!-- Prototype A -->
+    <article class="station" id="stA" aria-label="Prototype A">
+      <div class="st-head">
+        <div>
+          <div class="st-tag">Prototype A · reference chip</div>
+          <h2 class="st-title">AS7265x spectral sensor</h2>
+          <div class="st-spec">18 filtered channels, 410–940 nm · white, IR and UV bulbs · I2C to Arduino Uno</div>
+        </div>
+        <div class="tally" aria-live="polite"><b id="tA">0 / 0</b><span id="uA">correct · 0 unsure</span></div>
+      </div>
+      <div class="device">
+        <div>
+          <div class="chamber" id="chA">
+            <div class="well"></div>
+            <div class="part sensorboard" style="left:50%;top:50%"><span class="chip"></span><span class="chip"></span><span class="chip"></span></div>
+            <div class="part bulb w" style="left:50%;top:27%" data-b="w"></div>
+            <div class="part bulb ir" style="left:30%;top:66%" data-b="ir"></div>
+            <div class="part bulb uv" style="left:70%;top:66%" data-b="uv"></div>
+            <div class="sample" id="smA"><span></span></div>
+            <div class="lid" id="lidA"><span>Lid closed</span></div>
+          </div>
+          <div class="chamber-cap">Top view, lid open · sensor faces up, piece lies on top</div>
+        </div>
+        <div class="board">
+          <div class="silk"><span>Uno + AS7265x</span><span>proto A</span></div>
+          <div class="lcd"><div class="lcd-glass" id="lcdA"></div></div>
+          <div class="board-ctl">
+            <button class="tact" id="btnA" type="button" aria-label="Scan on prototype A"><span class="cap"></span><small>SCAN · D2</small></button>
+            <div class="pwr"><i id="pwrA"></i>PWR</div>
+          </div>
+        </div>
+      </div>
+      <div class="result" id="resA" aria-live="polite"><span class="muted">Press Scan to measure the piece.</span></div>
+      <div>
+        <div class="sec-label"><span>Channel readings (reflectance)</span><span>hatched = no public PLA/PET data in this range</span></div>
+        <div class="bars" id="barsA"></div>
+        <div class="bar-axis" id="axA"></div>
+      </div>
+      <div>
+        <div class="serial-head"><span>Serial monitor · COM3 · 115200 baud</span><span>prototype_A_as7265x.ino</span></div>
+        <pre class="serial" id="serA" aria-label="Serial output, prototype A"></pre>
+      </div>
+      <p class="note">Only the 940 nm channel is real data here (from a real scanner of the same pieces). PLA and PET are both clear in the visible range, so expect Prototype A to guess. That is the point of a reference chip.</p>
+    </article>
+
+    <!-- Prototype B -->
+    <article class="station" id="stB" aria-label="Prototype B">
+      <div class="st-head">
+        <div>
+          <div class="st-tag">Prototype B · discrete LEDs</div>
+          <h2 class="st-title">NIR LED scanner</h2>
+          <div class="st-spec" id="specB"></div>
+        </div>
+        <div class="tally" aria-live="polite"><b id="tB">0 / 0</b><span id="uB">correct · 0 unsure</span></div>
+      </div>
+      <div class="row" style="gap:10px">
+        <span class="ctl-label" id="mode-label">LED set</span>
+        <div class="seg" role="group" aria-labelledby="mode-label" id="mode">
+          <button type="button" data-k="b6" aria-pressed="false">6 standard LEDs</button>
+          <button type="button" data-k="b2" aria-pressed="true">2 designed bands</button>
+        </div>
+      </div>
+      <div class="device">
+        <div>
+          <div class="chamber" id="chB">
+            <div class="well"></div>
+            <div class="part pd" style="left:50%;top:50%"></div>
+            <div id="ledsB"></div>
+            <div class="sample" id="smB"><span></span></div>
+            <div class="lid" id="lidB"><span>Lid closed</span></div>
+          </div>
+          <div class="chamber-cap">Top view · InGaAs photodiode in the centre · NIR shown as a phone camera sees it</div>
+        </div>
+        <div class="board">
+          <div class="silk"><span>Uno + ADS1115 + TIA</span><span>proto B</span></div>
+          <div class="lcd"><div class="lcd-glass" id="lcdB"></div></div>
+          <div class="board-ctl">
+            <button class="tact" id="btnB" type="button" aria-label="Scan on prototype B"><span class="cap"></span><small>SCAN · D2</small></button>
+            <div class="pwr"><i id="pwrB"></i>PWR</div>
+          </div>
+        </div>
+      </div>
+      <div class="result" id="resB" aria-live="polite"><span class="muted">Press Scan to measure the piece.</span></div>
+      <div>
+        <div class="sec-label"><span>Band readings (reflectance)</span><span id="barsBnote"></span></div>
+        <div class="bars" id="barsB"></div>
+        <div class="bar-axis" id="axB"></div>
+      </div>
+      <div>
+        <div class="sec-label"><span>What the light sees: this piece's real spectrum</span></div>
+        <svg class="spec" id="specSvg" viewBox="0 0 560 210" role="img" aria-label="Spectrum of the selected piece with the LED bands shaded"></svg>
+        <div class="legend"><span><i style="background:var(--ink)"></i>This piece</span><span><i style="background:var(--pet)"></i>Average PET</span><span><i style="background:var(--pla)"></i>Average PLA</span><span><i style="background:color-mix(in srgb, var(--nir) 45%, transparent);height:9px"></i>LED bands</span></div>
+      </div>
+      <div>
+        <div class="serial-head"><span>Serial monitor · COM4 · 115200 baud</span><span>prototype_B_led_scanner.ino</span></div>
+        <pre class="serial" id="serB" aria-label="Serial output, prototype B"></pre>
+      </div>
+    </article>
+  </div>
+
+  <footer>
+    <section>
+      <h3>Where the numbers come from</h3>
+      <p>Spectra, LED emission spectra and real scanner readings are from the open <a href="https://github.com/Plastic-Scanner/data">Plastic Scanner data repository</a>. Each piece's readings are its real spectrum multiplied by the LED and detector response, then noise is added for the chosen bench conditions.</p>
+    </section>
+    <section>
+      <h3>Why this is a fair demo</h3>
+      <ul>
+        <li>Pieces are split into 5 groups; each verdict uses the model trained without that piece's group.</li>
+        <li>Each scan averages 5 flashes per band, like the firmware. Noise is redrawn on every scan, so repeat scans can disagree, as on real hardware.</li>
+        <li>A verdict below 70% confidence shows as UNSURE.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>What it is not</h3>
+      <p>Not a built device. The noise levels and detector curve are assumptions to be replaced with measurements once the prototypes exist. Notebook results (macro-F1): 2 designed bands 0.91, 6 standard LEDs about 0.6, 940 nm alone 0.41.</p>
+    </section>
+  </footer>
+</div>
+
+<script>
+/*BENCH_DATA*/
+</script>
+<script>
+(() => {
+  const D = window.BENCH_DATA;
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, reduced ? Math.min(ms, 40) : ms));
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const randn = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const AS_NM = [410,435,460,485,510,535,560,585,610,645,680,705,730,760,810,860,900,940];
+  // measured LED peaks and widths (from the Plastic Scanner LED spectra), and the designed 40 nm bands
+  const BANDS = {
+    b6: { label: '6 standard LEDs', names: D.b6, win: [[1188,61],[1283,68],[1453,106],[1521,99],[1630,127],[1656,184]],
+          spec: '6 Plastic Scanner LEDs, 1200–1720 nm, 60–180 nm wide · InGaAs photodiode · ADS1115' },
+    b2: { label: '2 designed bands', names: D.b2, win: [[1675,40],[1700,40]],
+          spec: '1650 nm LED + bandpass filters at 1675 and 1700 nm, 40 nm wide · InGaAs photodiode · ADS1115' }
+  };
+  const state = { piece: D.samples[0], mystery: false, noise: 'medium', mode: 'b2', busy: false,
+                  tally: { A: [0, 0, 0], B: [0, 0, 0] }, scanNo: { A: 0, B: 0 }, refsDone: { A: false, B: false }, header: { A: false, B: false } };
+
+  // ---------- LCD
+  function lcd(el, l1, l2) {
+    el.innerHTML = [l1, l2].map(l => '<div class="lcd-row">' + (l + ' '.repeat(16)).slice(0, 16).split('').map(c => '<span>' + (c === ' ' ? '&nbsp;' : c) + '</span>').join('') + '</div>').join('');
+  }
+  // ---------- serial
+  function serial(el, text, cls) {
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = text;
+    el.appendChild(line);
+    while (el.childNodes.length > 80) el.removeChild(el.firstChild);
+    el.scrollTop = el.scrollHeight;
+  }
+  // ---------- piece selector
+  function fillPieces() {
+    const sel = $('piece');
+    for (const t of ['PLA', 'PET']) {
+      const og = document.createElement('optgroup'); og.label = t + ' pieces';
+      D.samples.filter(s => s.type === t).forEach(s => {
+        const o = document.createElement('option'); o.value = s.id; o.textContent = `${t} · piece ${s.id}`; og.appendChild(o);
+      });
+      sel.appendChild(og);
+    }
+    sel.value = D.samples.find(s => s.type === 'PLA').id;
+  }
+  function setPiece(s, mystery) {
+    state.piece = s; state.mystery = mystery;
+    for (const k of ['A', 'B']) {
+      const sm = $('sm' + k);
+      sm.classList.remove('in'); void sm.offsetWidth;
+      sm.querySelector('span').textContent = mystery ? '?' : s.id;
+      requestAnimationFrame(() => sm.classList.add('in'));
+      $('res' + k).innerHTML = '<span class="muted">' + (mystery ? 'Mystery piece loaded. Press Scan.' : `Piece ${s.id} loaded. Press Scan.`) + '</span>';
+      lcd($('lcd' + k), 'READY', 'PIECE ' + (mystery ? '?' : s.id));
+    }
+    drawSpectrum();
+  }
+  // ---------- noise + models
+  function noisy(vals) {
+    const [g, d, n] = D.noise[state.noise];
+    const gain = 1 + g * randn();
+    const m = vals.reduce((a, b) => a + b, 0) / vals.length;
+    // one scan = 5 flashes per band, averaged, like the firmware (REPS = 5); placement gain is fixed for the scan
+    return vals.map(v => { let sum = 0; for (let k = 0; k < 5; k++) sum += v * gain * (1 + d * randn()) + n * m * randn(); return Math.max(1e-4, sum / 5); });
+  }
+  function predict(model, f) {
+    const z = f.map((v, i) => (v - model.mean[i]) / model.scale[i]);
+    if (model.kind === 'svm') {
+      let s = model.b;
+      for (let k = 0; k < model.sv.length; k++) { const sv = model.sv[k]; let d = 0; for (let i = 0; i < z.length; i++) { const t = sv[i] - z[i]; d += t * t; } s += model.coef[k] * Math.exp(-model.gamma * d); }
+      return 1 / (1 + Math.exp(model.a * s + model.c));
+    }
+    let zz = model.b; for (let i = 0; i < z.length; i++) zz += model.w[i] * z[i];
+    return 1 / (1 + Math.exp(-zz));
+  }
+  function verdict(p) {
+    const conf = Math.max(p, 1 - p);
+    return { label: conf < 0.7 ? 'UNSURE' : (p >= 0.5 ? 'PLA' : 'PET'), conf, p };
+  }
+  function measureB(s, mode) {
+    const base = pick(s[mode]); const r = noisy(base);
+    let f = r.map(v => Math.log(v));
+    if (mode === 'b6') { const m = f.reduce((a, b) => a + b, 0) / f.length; f = f.map(v => v - m); }
+    return { r, v: verdict(predict(D.models[mode === 'b6' ? 'B6' : 'B2'][s.fold], f)) };
+  }
+  function measureA(s) {
+    if (!s.a940.length) return null;
+    const r = noisy([pick(s.a940)])[0];
+    return { r, v: verdict(predict(D.models.A[s.fold], [Math.log(r)])) };
+  }
+  // ---------- bars
+  function buildBars() {
+    const mk = (bars, ax, names, none) => {
+      bars.style.gridTemplateColumns = ax.style.gridTemplateColumns = `repeat(${names.length}, minmax(0,1fr))`;
+      bars.innerHTML = names.map((n, i) => `<div class="bar${none(i) ? ' none' : ''}"><i><b></b></i></div>`).join('');
+      ax.innerHTML = names.map(n => `<span>${n}</span>`).join('');
+    };
+    mk($('barsA'), $('axA'), AS_NM, i => AS_NM[i] !== 940);
+    mk($('barsB'), $('axB'), BANDS[state.mode].names, () => false);
+    $('barsBnote').textContent = 'nm';
+  }
+  function setBar(container, i, val, max) {
+    const b = container.children[i]; if (!b) return;
+    b.querySelector('i').style.height = Math.min(100, (val / max) * 100) + '%';
+    b.querySelector('b').textContent = val.toFixed(2);
+  }
+  function resetBars(container) { [...container.children].forEach(b => { if (!b.classList.contains('none')) { b.querySelector('i').style.height = '0'; b.querySelector('b').textContent = ''; } }); }
+  // ---------- LEDs in chamber B
+  function buildLeds() {
+    const wrap = $('ledsB'); const names = BANDS[state.mode].names; const n = names.length;
+    wrap.innerHTML = '';
+    names.forEach((nm, i) => {
+      const a = (n === 2 ? (-150 + i * 120) : (-90 + i * 360 / n)) * Math.PI / 180;
+      const x = 50 + 27 * Math.cos(a), y = 50 + 27 * Math.sin(a);
+      const lx = 50 + 39 * Math.cos(a), ly = 50 + 39 * Math.sin(a);
+      wrap.insertAdjacentHTML('beforeend', `<div class="part led" style="left:${x}%;top:${y}%" data-i="${i}"></div><span class="led-label" style="left:${lx}%;top:${ly}%">${nm}${state.mode === 'b2' ? ' f' : ''}</span>`);
+    });
+    $('specB').textContent = BANDS[state.mode].spec;
+  }
+  // ---------- spectrum
+  const meanSpec = t => { const ss = D.samples.filter(s => s.type === t); return D.wl.map((_, j) => ss.reduce((a, s) => a + s.spec[j], 0) / ss.length); };
+  const MEAN = { PET: meanSpec('PET'), PLA: meanSpec('PLA') };
+  function drawSpectrum() {
+    const svg = $('specSvg'); const W = 560, H = 210, L = 40, R = 12, T = 10, B = 30;
+    const x0 = 1000, x1 = 1910;
+    const shapeOf = a => { const m = a.reduce((p, v) => p + Math.log(v), 0) / a.length; return a.map(v => Math.log(v) - m); };
+    const series = [shapeOf(state.piece.spec), shapeOf(MEAN.PET), shapeOf(MEAN.PLA)];
+    let lo = Math.min(...series.flat()), hi = Math.max(...series.flat()); const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    const X = w => L + (w - x0) / (x1 - x0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const path = arr => arr.map((v, j) => (j ? 'L' : 'M') + X(D.wl[j]).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+    let s = '';
+    BANDS[state.mode].win.forEach(([c, w], i) => {
+      s += `<rect x="${X(c - w / 2).toFixed(1)}" y="${T}" width="${(X(c + w / 2) - X(c - w / 2)).toFixed(1)}" height="${H - T - B}" fill="var(--nir)" fill-opacity="0.16"/>`;
+      s += `<text x="${X(c).toFixed(1)}" y="${T + 11 + (i % 2) * 11}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="var(--ink-2)">${BANDS[state.mode].names[i]}</text>`;
+    });
+    for (let w = 1000; w <= 1900; w += 100) s += `<line x1="${X(w)}" x2="${X(w)}" y1="${T}" y2="${H - B}" stroke="var(--bench-line)" stroke-width="1"/><text x="${X(w)}" y="${H - B + 15}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--ink-3)">${w}</text>`;
+    s += `<text x="${(W + L) / 2}" y="${H - 3}" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" fill="var(--ink-2)">Wavelength (nm)</text>`;
+    s += `<text x="12" y="${(H - B) / 2 + T}" transform="rotate(-90 12 ${(H - B) / 2 + T})" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" fill="var(--ink-2)">Shape (log, centred)</text>`;
+    s += `<path d="${path(series[1])}" fill="none" stroke="var(--pet)" stroke-width="1.6" stroke-opacity="0.8"/>`;
+    s += `<path d="${path(series[2])}" fill="none" stroke="var(--pla)" stroke-width="1.6" stroke-opacity="0.8"/>`;
+    s += `<path d="${path(series[0])}" fill="none" stroke="var(--ink)" stroke-width="2.2"/>`;
+    s += `<text x="${X(1660)}" y="${Y(Math.min(...series[1])) + 14}" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="var(--ink-2)">PET dip ~1660</text>`;
+    svg.innerHTML = s;
+  }
+  // ---------- result
+  function showResult(k, v, extraTruth) {
+    const truth = state.piece.type;
+    const el = $('res' + k);
+    const t = state.tally[k]; t[1]++;
+    let ok;
+    if (v.label === 'UNSURE') { t[2]++; ok = '<span class="chip-ok u">Unsure, no answer given</span>'; }
+    else if (v.label === truth) { t[0]++; ok = '<span class="chip-ok y">Correct</span>'; }
+    else ok = '<span class="chip-ok n">Wrong</span>';
+    el.innerHTML = `<span class="chip-v ${v.label}">${v.label}</span><span class="muted">confidence ${(v.conf * 100).toFixed(0)}%</span>${ok}<span class="muted">${state.mystery ? 'It was ' + truth + ' (piece ' + state.piece.id + ').' : 'Truth: ' + truth + '.'}</span>`;
+    paintTally(k);
+  }
+  function paintTally(k) { const t = state.tally[k]; $('t' + k).textContent = `${t[0]} / ${t[1]}`; $('u' + k).textContent = `correct · ${t[2]} unsure`; }
+  function lcdVerdict(k, v) {
+    lcd($('lcd' + k), v.label === 'UNSURE' ? 'UNSURE' : 'RESULT: ' + v.label, 'CONF ' + (v.conf * 100).toFixed(0).padStart(3) + '%  #' + String(state.scanNo[k]).padStart(3, '0'));
+  }
+  // ---------- scan flows
+  async function lid(k, closed) { $('lid' + k).classList.toggle('closed', closed); await sleep(420); }
+  function seeThrough(k, on) { $('lid' + k).classList.toggle('see-through', on); }
+  function refs(k, ser) {
+    if (!state.header[k]) {
+      serial(ser, k === 'A' ? '# Prototype A ready. Commands: d w m n h' : '# Prototype B ready. Commands: d w m n h', 'c');
+      state.header[k] = true;
+    }
+    if (!state.refsDone[k]) {
+      serial(ser, '> d', 'c'); serial(ser, '# dark ref stored', 'c');
+      serial(ser, '> w', 'c'); serial(ser, '# white ref stored', 'c');
+      const names = k === 'A' ? AS_NM : BANDS[state.mode].names;
+      serial(ser, 'proto,sample,rep,units,' + names.map(n => 'nm' + n).join(','));
+      state.refsDone[k] = true;
+    }
+  }
+  async function scanA() {
+    const s = state.piece, ser = $('serA'), k = 'A';
+    state.scanNo.A++;
+    $('pwrA').classList.add('busy'); $('btnA').classList.add('pressed'); setTimeout(() => $('btnA').classList.remove('pressed'), 150);
+    refs(k, ser); resetBars($('barsA'));
+    lcd($('lcdA'), 'SCANNING...', 'LID CLOSED');
+    await lid('A', true); seeThrough('A', true);
+    document.querySelectorAll('#chA .bulb').forEach(b => b.classList.add('on'));
+    await sleep(900);
+    document.querySelectorAll('#chA .bulb').forEach(b => b.classList.remove('on'));
+    seeThrough('A', false);
+    const m = measureA(s);
+    if (!m) {
+      lcd($('lcdA'), 'NO DATA', 'PIECE NOT IN SET');
+      serial(ser, '# no 940 nm reading exists for piece ' + s.id, 'c');
+      $('resA').innerHTML = '<span class="muted">The real scanner dataset has no reading for this piece. Try another.</span>';
+    } else {
+      setBar($('barsA'), 17, m.r, 1.2);
+      serial(ser, `A,${s.id},1,refl,` + Array(17).fill('nan').join(',') + ',' + m.r.toFixed(4), 'v');
+      serial(ser, `# P(PLA)=${m.v.p.toFixed(2)} -> ${m.v.label}`, 'c');
+      lcdVerdict('A', m.v); showResult('A', m.v);
+    }
+    await lid('A', false);
+    $('pwrA').classList.remove('busy');
+  }
+  async function scanB() {
+    const s = state.piece, ser = $('serB'), k = 'B', mode = state.mode;
+    state.scanNo.B++;
+    $('pwrB').classList.add('busy'); $('btnB').classList.add('pressed'); setTimeout(() => $('btnB').classList.remove('pressed'), 150);
+    refs(k, ser); resetBars($('barsB'));
+    lcd($('lcdB'), 'SCANNING...', 'LID CLOSED');
+    await lid('B', true); seeThrough('B', true);
+    const m = measureB(s, mode);
+    const leds = document.querySelectorAll('#ledsB .led');
+    for (let i = 0; i < m.r.length; i++) {
+      leds[i].classList.add('on');
+      lcd($('lcdB'), 'LED ' + BANDS[mode].names[i] + 'nm', 'R=' + m.r[i].toFixed(3));
+      setBar($('barsB'), i, m.r[i], 2.6);
+      await sleep(mode === 'b6' ? 330 : 520);
+      leds[i].classList.remove('on');
+    }
+    seeThrough('B', false);
+    serial(ser, `B,${s.id},1,refl,` + m.r.map(v => v.toFixed(5)).join(','), 'v');
+    serial(ser, `# P(PLA)=${m.v.p.toFixed(2)} -> ${m.v.label}`, 'c');
+    lcdVerdict('B', m.v); showResult('B', m.v);
+    await lid('B', false);
+    $('pwrB').classList.remove('busy');
+  }
+  function lock(on) {
+    state.busy = on;
+    ['scan-both', 'quick', 'btnA', 'btnB', 'mystery', 'piece'].forEach(id => $(id).disabled = on);
+    document.querySelectorAll('#noise button, #mode button').forEach(b => b.disabled = on);
+  }
+  async function run(fn) { if (state.busy) return; lock(true); try { await fn(); } finally { lock(false); } }
+
+  async function quick() {
+    const n = 20; let a = [0, 0, 0], b = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const s = pick(D.samples);
+      const mb = measureB(s, state.mode); b[1]++; if (mb.v.label === s.type) b[0]++; if (mb.v.label === 'UNSURE') b[2] = (b[2] || 0) + 1;
+      state.tally.B[1]++; if (mb.v.label === s.type) state.tally.B[0]++; if (mb.v.label === 'UNSURE') state.tally.B[2]++;
+      const ma = measureA(s);
+      if (ma) { a[1]++; state.tally.A[1]++; if (ma.v.label === s.type) { a[0]++; state.tally.A[0]++; } if (ma.v.label === 'UNSURE') { a[2] = (a[2] || 0) + 1; state.tally.A[2]++; } }
+    }
+    paintTally('A'); paintTally('B');
+    serial($('serA'), `# quick run: ${a[0]}/${a[1]} correct`, 'c');
+    serial($('serB'), `# quick run (${BANDS[state.mode].label}): ${b[0]}/${b[1]} correct`, 'c');
+    $('resA').innerHTML = `<span class="muted">Quick run: ${a[0]} of ${a[1]} random pieces correct, ${a[2] || 0} unsure.</span>`;
+    $('resB').innerHTML = `<span class="muted">Quick run with ${BANDS[state.mode].label}: ${b[0]} of ${b[1]} random pieces correct, ${b[2] || 0} unsure.</span>`;
+    lcd($('lcdA'), 'QUICK RUN', `${a[0]}/${a[1]} CORRECT`); lcd($('lcdB'), 'QUICK RUN', `${b[0]}/${b[1]} CORRECT`);
+  }
+
+  // ---------- wiring
+  function setMode(k) {
+    state.mode = k; state.refsDone.B = false;
+    document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
+    buildLeds(); buildBars(); drawSpectrum(); state.tally.B = [0, 0, 0]; paintTally('B');
+    serial($('serB'), `# LED set changed: ${BANDS[k].label}. Tally reset.`, 'c');
+    lcd($('lcdB'), BANDS[k].label.toUpperCase().slice(0, 16), 'PRESS SCAN');
+  }
+  $('piece').addEventListener('change', e => setPiece(D.samples.find(s => s.id === e.target.value), false));
+  $('mystery').addEventListener('click', () => setPiece(pick(D.samples), true));
+  document.querySelectorAll('#noise button').forEach(b => b.addEventListener('click', () => {
+    state.noise = b.dataset.k; document.querySelectorAll('#noise button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  }));
+  document.querySelectorAll('#mode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.k)));
+  $('btnA').addEventListener('click', () => run(scanA));
+  $('btnB').addEventListener('click', () => run(scanB));
+  $('scan-both').addEventListener('click', () => run(() => Promise.all([scanA(), scanB()])));
+  $('quick').addEventListener('click', () => run(quick));
+
+  fillPieces(); buildLeds(); buildBars();
+  setPiece(D.samples.find(s => s.id === $('piece').value), false);
+  lcd($('lcdA'), 'PROTO A  AS7265X', 'PRESS SCAN');
+  lcd($('lcdB'), 'PROTO B  NIR LED', 'PRESS SCAN');
+  serial($('serA'), '# Prototype A ready. Commands: d w m n h', 'c'); state.header.A = true;
+  serial($('serB'), '# Prototype B ready. Commands: d w m n h', 'c'); state.header.B = true;
+})();
+</script>
