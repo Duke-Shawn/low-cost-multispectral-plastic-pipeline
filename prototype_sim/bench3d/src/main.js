@@ -810,8 +810,12 @@ function showTip(part, x, y) {
     tipPart = part;
     canvas.style.cursor = part.action ? 'pointer' : 'help';
   }
-  ui.tip.style.left = Math.min(window.innerWidth - tipW - 12, x + 16) + 'px';
-  ui.tip.style.top = Math.min(window.innerHeight - tipH - 12, y + 16) + 'px';
+  // keep the label off the control panel: flip it to the cursor's left when it would overlap
+  const panel = $('panel'), pr = panel.classList.contains('collapsed') ? null : panel.getBoundingClientRect();
+  const limit = pr && pr.width ? pr.left - 8 : window.innerWidth - 12;
+  const left = x + 16 + tipW > limit ? Math.max(8, x - 16 - tipW) : x + 16;
+  ui.tip.style.left = left + 'px';
+  ui.tip.style.top = Math.max(8, Math.min(window.innerHeight - tipH - 12, y + 16)) + 'px';
   clearTimeout(tipIdle); tipIdle = setTimeout(() => { dismissed = tipPart; hideTip(); }, TIP_SHOW_MS);
 }
 canvas.addEventListener('pointermove', (ev) => {
@@ -827,7 +831,20 @@ canvas.addEventListener('pointermove', (ev) => {
 });
 canvas.addEventListener('pointerleave', () => { dismissed = null; hideTip(); });
 canvas.addEventListener('wheel', hideTip, { passive: true });
-document.addEventListener('pointermove', (ev) => { if (ev.target !== canvas && tipPart) hideTip(); }); // pointer over the panel or result bar
+// Track the pointer everywhere (capture phase, so nothing can swallow it). Off the 3D scene = no label.
+let pointerXY = null, pointerOnScene = false;
+window.addEventListener('pointermove', (ev) => {
+  pointerXY = [ev.clientX, ev.clientY]; pointerOnScene = ev.target === canvas;
+  if (!pointerOnScene && tipPart) hideTip();
+}, { capture: true, passive: true });
+document.addEventListener('mouseleave', hideTip);
+// While a label is showing, re-check every frame that the pointer is still on that part.
+function verifyTip() {
+  if (!tipPart) return;
+  if (!pointerOnScene || !pointerXY || state.busy) { hideTip(); return; }
+  const part = hit({ clientX: pointerXY[0], clientY: pointerXY[1] });
+  if (part !== tipPart) { hideTip(); if (part && part !== dismissed) showTip(part, pointerXY[0], pointerXY[1]); }
+} // pointer over the panel or result bar
 window.addEventListener('blur', hideTip);
 canvas.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; hideTip(); });
 canvas.addEventListener('pointerup', (ev) => {
@@ -881,6 +898,7 @@ function loop(now) {
   ghost += (ghostTarget - ghost) * Math.min(1, dt * 6); applyGhost();
   specK += (specShow - specK) * Math.min(1, dt * 5); specPlane.material.opacity = specK; specPlane.visible = specK > 0.01;
   controls.update();
+  verifyTip();
   renderer.render(scene, camera);
   updateLabels();
   frames++; if (now - fpsT > 1000) { $('fps').textContent = frames + ' fps'; frames = 0; fpsT = now; }
