@@ -791,14 +791,18 @@ function hit(ev) {
 }
 function isVisible(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
 // Tooltip: content is rebuilt only when the hovered part changes; hit-testing runs at most once per frame.
-let tipPart = null, tipW = 0, tipH = 0, tipIdle = null, hoverEv = null, hoverRAF = 0;
+// Labels show at once, disappear after TIP_SHOW_MS, and don't reappear on the same part until the pointer
+// has moved to a different part. Hit-testing runs at most once per frame, and only after a real move.
+const TIP_SHOW_MS = 2500;
+let tipPart = null, tipW = 0, tipH = 0, tipIdle = null, hoverEv = null, hoverRAF = 0, dismissed = null, lastXY = [-99, -99];
 function hideTip() {
   clearTimeout(tipIdle);
   if (!ui.tip.hidden) ui.tip.hidden = true;
   tipPart = null; canvas.style.cursor = '';
 }
 function showTip(part, x, y) {
-  if (!part) { hideTip(); return; }
+  if (part !== dismissed) dismissed = null; // moved onto a different part (or empty space)
+  if (!part || part === dismissed) { hideTip(); return; }
   if (part !== tipPart) {
     ui.tip.innerHTML = `<b>${part.name}</b><span>${part.what}</span>`;
     ui.tip.hidden = false;
@@ -808,18 +812,20 @@ function showTip(part, x, y) {
   }
   ui.tip.style.left = Math.min(window.innerWidth - tipW - 12, x + 16) + 'px';
   ui.tip.style.top = Math.min(window.innerHeight - tipH - 12, y + 16) + 'px';
-  clearTimeout(tipIdle); tipIdle = setTimeout(hideTip, 4000);
+  clearTimeout(tipIdle); tipIdle = setTimeout(() => { dismissed = tipPart; hideTip(); }, TIP_SHOW_MS);
 }
 canvas.addEventListener('pointermove', (ev) => {
   if (ev.pointerType !== 'mouse') return;
   if (ev.buttons || state.busy) { hideTip(); return; } // dragging the view or a scan running
+  if (Math.abs(ev.clientX - lastXY[0]) + Math.abs(ev.clientY - lastXY[1]) < 4) return; // ignore tiny jitters
+  lastXY = [ev.clientX, ev.clientY];
   hoverEv = ev;
   if (!hoverRAF) hoverRAF = requestAnimationFrame(() => {
     hoverRAF = 0;
     if (hoverEv && !state.busy) showTip(hit(hoverEv), hoverEv.clientX, hoverEv.clientY);
   });
 });
-canvas.addEventListener('pointerleave', hideTip);
+canvas.addEventListener('pointerleave', () => { dismissed = null; hideTip(); });
 canvas.addEventListener('wheel', hideTip, { passive: true });
 document.addEventListener('pointermove', (ev) => { if (ev.target !== canvas && tipPart) hideTip(); }); // pointer over the panel or result bar
 window.addEventListener('blur', hideTip);
