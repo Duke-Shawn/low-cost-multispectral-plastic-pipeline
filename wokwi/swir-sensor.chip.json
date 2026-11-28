@@ -1,0 +1,24 @@
+{
+  "name": "SWIR Sensor (sim)",
+  "author": "Kakaire Fortune Shawn",
+  "pins": [
+    "LED2",
+    "LED1",
+    "",
+    "",
+    "OUT",
+    "GND",
+    "VCC",
+    ""
+  ],
+  "controls": [
+    {
+      "id": "sample",
+      "label": "Sample (0-8 PLA, 9-43 PET)",
+      "type": "range",
+      "min": 0,
+      "max": 43,
+      "step": 1
+    }
+  ]
+}

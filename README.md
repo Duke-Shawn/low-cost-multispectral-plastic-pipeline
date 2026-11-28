@@ -3,7 +3,11 @@
 Final-year project, BSc Computer Science, Uganda Christian University (UCU).
 
 **Status: preliminary.** This repository contains simulation studies on public spectral data and an automated simulation of the planned device.
-No physical sensor has been used yet. All numbers come from the files in `results/`, produced by the notebooks and scripts in this repository.
+No physical sensor has been used yet. All numbers come from the files in `results/` and `prototype_sim/results/`, produced by the notebooks and scripts in this repository.
+
+**Current headline (simulation on public data, 27 Nov 2026):** two narrow bands at **1675 and 1700 nm** (40 nm wide, on PET's aromatic C–H feature) reach **macro-F1 0.91** on plastic pieces held out of training (nested CV), against 0.97 for a full laboratory spectrum. Six standard Plastic Scanner LEDs reach 0.56–0.59 in simulation and 0.76 on real scanner data. See `prototype_sim/`.
+
+The project follows design science research in two design cycles: **Stage 1, digital prototype** (device simulation, 3D virtual bench, firmware, serial emulator, Wokwi circuit simulation; working) and **Stage 2, physical bench scanner** (design, wiring and firmware done; optics awaited).
 
 ## Research question
 Can a low-cost spectral sensor separate PLA bioplastic from PET well enough to be useful in a resource-constrained recycling setting,
@@ -31,13 +35,23 @@ Run order: `01` to `05` (each runs top to bottom in a few minutes). `python sim/
 - Notebook 4 and the main simulation use **26 independent samples** at 15% plastic and above, scaled laboratory spectra and ideal Gaussian LED channels (width assumed 80 nm). Real sensor data will be harder.
 - **All hardware numbers in the simulation are assumptions.**
 - Only four other materials (PE, PP, PVC, SBR) exist in the Zenodo library, so "a plastic never seen" is tested on four cases. Real recycling streams contain many more.
-- The AS7265x is **not ruled out**: its 860/900/940 nm channels reach about 0.92 at 15% plastic and above in the lab data. It is not properly tested, because only 3 of its 18 channels fall in the library range.
+- **Update:** the AS7265x was later **ruled out** for PLA vs PET. In `prototype_sim/`, its 940 nm channel scored macro-F1 0.41 (chance) on real scanner data, because PLA and PET differ near 1660 nm, beyond its range. (Notebook 1's 860/900/940 nm result, about 0.92 at 15% plastic and above, used only 3 of its 18 channels on pre-processed lab spectra.)
 - Below about 15% plastic accuracy falls, and no LED set reaches the SRS target across all concentrations except the 8-LED set at about 0.81.
 
 ## Automated simulation (`sim/`)
 `python sim/run_simulation.py --other-class` simulates the planned device flow for every scan: dark reading, white reference, LED-by-LED sweep, calibration, classification, a PLA / PET / UNKNOWN decision with a confidence score, and a log row.
 Test samples are never in training. Other materials must be refused as UNKNOWN. `python sim/run_holdout_polymer.py` holds one plastic out of training completely and checks that it is still refused.
 See `sim/README.md`. A three-class model for the microcontroller is written to `results/esp32_model_3led.h`.
+
+## Two-band design and Stage 1 digital prototype
+| Folder | What it is |
+| --- | --- |
+| `prototype_sim/` | Scanner simulation on real Avantes lab spectra, checked against real LED-scanner readings; band selection; the 0.91 two-band result; 2D and 3D virtual lab benches (`bench3d/virtual_lab_bench_3d.html`) |
+| `firmware/prototype_B_led_scanner/` | Arduino firmware for the bench scanner (two 1650 nm LEDs behind 1675/1700 nm filters, InGaAs photodiode, MCP6002 amplifier, ADS1115 ADC) |
+| `emulator/emulate_scanner.py` | Serial data emulator: prints the firmware's CSV (`proto,sample,rep,units,nm1675,nm1700`) from the real spectra with assumed noise, so software can be tested before the optics arrive. `--selftest` runs check QC9 |
+| `wokwi/` | Wokwi Arduino circuit simulation with a custom "SWIR Sensor" chip whose readings come from the real spectra. Live: https://wokwi.com/projects/481888649253960705. Its on-screen PLA/PET rule (one ratio threshold) is a demo only; it is not the reported result |
+
+Final hardware design: `docs/Prototype_Hardware_Design.pdf`. Limits: only 9 PLA pieces (19 scans) in the spectrometer data; the device noise model is assumed; PETG is not PET.
 
 ## Interactive demo
 `demo/pla_pet_demo.html` is a self-contained page (open it in a browser, no install). It simulates a scan with the 3-LED device model from Notebook 5 and shows the device states, raw counts, the sample spectrum and the PLA / PET / UNKNOWN answer with a confidence score.
@@ -103,8 +117,9 @@ An earlier version of this project used a random 70/30 split and a 26-sample tes
 - [x] Systematic literature review: gap evidence for low-cost sensing in Africa
 - [ ] Check raw ASD spectra for readings below 850 nm
 - [ ] Add further real PET and PLA spectral sources
-- [ ] Sensor selection and procurement (confirm availability and price)
-- [ ] Prototype: ESP32 plus sensor, white-reference calibration
+- [x] Two-band design (1675 + 1700 nm) selected in simulation; AS7265x ruled out
+- [x] Stage 1 digital prototype: device simulation, virtual benches, firmware, serial emulator, Wokwi simulation
+- [ ] Stage 2 bench scanner on Arduino (optics supplied by the university), white-reference calibration
 - [ ] Hardware validation on real PLA and PET items (subject to supervisor approval)
 
 ## Repository layout
@@ -116,6 +131,11 @@ requirements.txt
 03_minimum_band_selection.ipynb             fewest LEDs on the scanner data
 04_real_pet_vs_pla_led_bands.ipynb          real PET vs PLA, full spectrum vs LED sets
 05_end_to_end_simulation.ipynb              automated device simulation
+prototype_sim/                              two-band scanner simulation, virtual lab benches (main result)
+firmware/                                   Arduino firmware for the bench scanner
+emulator/                                   serial data emulator (firmware CSV from real spectra)
+wokwi/                                      Wokwi circuit simulation with a real-spectra sensor chip
+docs/                                       hardware design
 sim/                                        simulation code (pipeline, datasets, run scripts)
 demo/                                       interactive browser demo
 data/                                       Zenodo CSV files (plastic_scanner/ is not committed)
@@ -130,4 +150,4 @@ python sim/run_simulation.py --other-class
 Place the two Zenodo CSV files in `data/`, open a notebook and choose Run All. Figures and tables are written to `results/`.
 
 ## Citation and AI assistance
-If you use the data, cite the dataset above. The code was written for academic assessment. AI assistance (Claude, by Anthropic) was used for parts of the analysis code, the simulation and the demo.
+If you use the data, cite the dataset above. The code was written for academic assessment. AI assistance (Claude, by Anthropic) was used for parts of the analysis code, the simulation, the demo, the emulator and the Wokwi simulation.

@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "author": "Kakaire Fortune Shawn",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-arduino-uno",
+      "id": "uno",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "chip-swir-sensor",
+      "id": "swir",
+      "top": -70,
+      "left": 330,
+      "attrs": {
+        "sample": "0"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn",
+      "top": -95,
+      "left": 40,
+      "attrs": {
+        "color": "blue",
+        "label": "SCAN"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "uno:5",
+      "swir:LED2",
+      "orange",
+      [
+        "v-70.4",
+        "h126.8"
+      ]
+    ],
+    [
+      "uno:4",
+      "swir:LED1",
+      "red",
+      [
+        "v-60.8",
+        "h117.3"
+      ]
+    ],
+    [
+      "swir:OUT",
+      "uno:A0",
+      "green",
+      [
+        "h21.4",
+        "v247.6",
+        "h-252",
+        "v-23.5"
+      ]
+    ],
+    [
+      "swir:GND",
+      "uno:GND.3",
+      "black",
+      [
+        "h31.4",
+        "v267.2",
+        "h-291",
+        "v-33.5"
+      ]
+    ],
+    [
+      "swir:VCC",
+      "uno:5V",
+      "red",
+      [
+        "h41.4",
+        "v286.8",
+        "h-320",
+        "v-43.5"
+      ]
+    ],
+    [
+      "uno:12",
+      "btn:1.r",
+      "blue",
+      [
+        "v-91",
+        "h-27.5"
+      ]
+    ],
+    [
+      "uno:GND.1",
+      "btn:2.r",
+      "black",
+      [
+        "v-72",
+        "h-8.5"
+      ]
+    ]
+  ],
+  "dependencies": {}
+}
