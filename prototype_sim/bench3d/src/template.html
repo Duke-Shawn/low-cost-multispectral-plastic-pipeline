@@ -73,6 +73,18 @@ body.panel-hidden .bar { right: max(16px, env(safe-area-inset-right, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+<style id="mobile-fix">
+/* Phone layout fix (28 Nov 2026): full-width compact title, result bar under it, controls as a bottom sheet */
+@media (max-width: 760px) {
+  .title { right: max(12px, env(safe-area-inset-right, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); width: auto; max-width: none; padding: 7px 12px; }
+  .title p, .title .eyebrow { display: none; }
+  .title h1 { font-size: 17px; margin: 0; }
+  .bar { top: calc(56px + env(safe-area-inset-top, 0px)); gap: 6px; }
+  .bar > * { font-size: 12.5px; line-height: 1.35; }
+  #caption { display: none; }
+  #panel { max-height: 44%; }
+}
+</style>
 
 <canvas id="scene" aria-label="3D lab bench with the NIR LED scanner. Use the control panel to load a piece and scan."></canvas>
 <div class="title">
